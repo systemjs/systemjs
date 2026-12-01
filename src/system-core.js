@@ -77,6 +77,11 @@ systemJSPrototype.getRegister = function () {
   return _lastRegister;
 };
 
+// SameValue without requiring Object.is in ES5 environments.
+function sameValue (a, b) {
+  return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b;
+}
+
 export function getOrCreateLoad (loader, id, firstParentUrl, meta) {
   var load = loader[REGISTRY][id];
   if (load)
@@ -99,7 +104,7 @@ export function getOrCreateLoad (loader, id, firstParentUrl, meta) {
       load.h = true;
       var changed = false;
       if (typeof name === 'string') {
-        if (!(name in ns) || ns[name] !== value) {
+        if (!(name in ns) || !sameValue(ns[name], value)) {
           ns[name] = value;
           changed = true;
         }
@@ -107,7 +112,7 @@ export function getOrCreateLoad (loader, id, firstParentUrl, meta) {
       else {
         for (var p in name) {
           var value = name[p];
-          if (!(p in ns) || ns[p] !== value) {
+          if (!(p in ns) || !sameValue(ns[p], value)) {
             ns[p] = value;
             changed = true;
           }
