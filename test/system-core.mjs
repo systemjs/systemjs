@@ -286,6 +286,49 @@ describe('Core API', function () {
   });
 });
 
+describe('Live binding updates', function () {
+  let loader;
+  beforeEach(function () {
+    loader = new SystemLoader();
+    loader.resolve = id => id;
+  });
+
+  it('propagates NaN through circular reexports without notifying indefinitely', async function () {
+    loader.instantiate = id => {
+      const [own, forwarded, dependency] = id === 'a' ? ['x', 'y', 'b'] : ['y', 'x', 'a'];
+      loader.register([dependency], _export => ({
+        setters: [ns => _export(forwarded, ns[forwarded])],
+        execute () { _export(own, NaN); }
+      }));
+      return loader.getRegister();
+    };
+
+    const a = await loader.import('a');
+    const b = await loader.import('b');
+    assert.deepStrictEqual([a.x, a.y, b.x, b.y], [NaN, NaN, NaN, NaN]);
+  });
+
+  for (const [form, publish] of [
+    ['named', (_export, value) => _export('x', value)],
+    ['object', (_export, value) => _export({ x: value })]
+  ]) {
+    it(`notifies on first publication and SameValue changes for ${form} exports`, async function () {
+      const seen = [];
+      loader.instantiate = id => id === 'observer'
+        ? [['source'], () => ({ setters: [ns => seen.push(ns.x)] })]
+        : [[], _export => ({
+          execute () {
+            for (const value of [undefined, undefined, NaN, NaN, +0, -0, -0, +0])
+              publish(_export, value);
+          }
+        })];
+
+      await loader.import('observer');
+      assert.deepStrictEqual(seen, [undefined, NaN, +0, -0, +0]);
+    });
+  }
+});
+
 describe('Loading Cases', function() {
   const loader = new SystemLoader();
   const baseUrl = path.resolve('test/fixtures').replace(/\\/g, '/') + '/';
